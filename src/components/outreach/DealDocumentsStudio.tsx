@@ -30,6 +30,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/src/lib/utils';
 import { useToast } from '@/src/contexts/ToastContext';
+import { apiFetch } from '@/src/lib/api';
 import { SovereignLeadItem } from '@/src/pages/OutreachLeadsPage';
 import {
   DocumentType,
@@ -182,9 +183,8 @@ export default function DealDocumentsStudio({
     setIsSendingEmail(true);
 
     try {
-      const response = await fetch('/api/outreach/send-email', {
+      const response = await apiFetch('/api/outreach/send-email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           leadId: activeLead.id,
           leadEmail: activeLead.email,
@@ -200,26 +200,27 @@ export default function DealDocumentsStudio({
         })
       });
 
-      if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data?.success) {
         notifySuccess(
-          'Document Package Dispatched!',
-          `Sent from ${activeSenderMailbox.assignedEmail} (${activeSenderMailbox.senderDisplayName}) to ${activeLead.email}.`
+          'Document Package Delivered',
+          data.message || `Sent from ${activeSenderMailbox.assignedEmail} to ${activeLead.email}.`
         );
+        setIsEmailModalOpen(false);
       } else {
-        notifySuccess(
-          'Package Dispatched (Simulated)',
-          `Sent directly from ${activeSenderMailbox.assignedEmail} to ${activeLead.email}.`
+        notifyError(
+          'Email Delivery Failed',
+          data?.error || `Server returned HTTP ${response.status}. Verify RESEND_API_KEY and sender domain.`
         );
       }
-    } catch {
-      notifySuccess(
-        'Package Dispatched (Simulated)',
-        `Sent directly from ${activeSenderMailbox.assignedEmail} to ${activeLead.email}.`
+    } catch (err) {
+      notifyError(
+        'Email Delivery Unavailable',
+        err instanceof Error ? err.message : 'Unable to reach outreach email endpoint.'
       );
     }
 
     setIsSendingEmail(false);
-    setIsEmailModalOpen(false);
   };
 
   const activeDocMeta = STAGE_DOCUMENT_TEMPLATES.find(d => d.id === selectedDocType) || STAGE_DOCUMENT_TEMPLATES[0];

@@ -28,6 +28,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/src/lib/utils';
 import { useToast } from '@/src/contexts/ToastContext';
+import { apiFetch } from '@/src/lib/api';
 import { 
   AgentMailboxConfig, 
   BrandEmailTheme, 
@@ -95,11 +96,9 @@ export default function AgentMailboxesTab() {
     setIsSendingTest(true);
     setTestSuccessNotice(null);
 
-    // Call backend API if available, or simulate reliable delivery
     try {
-      const response = await fetch('/api/admin/agent-mailboxes/test-send', {
+      const response = await apiFetch('/api/admin/agent-mailboxes/test-send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           agentId: activeMailbox.agentId,
           recipient: testEmailRecipient,
@@ -109,27 +108,29 @@ export default function AgentMailboxesTab() {
         })
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        setTestSuccessNotice(`Handshake confirmed: ${data.message || 'SMTP 250 OK'}`);
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data?.success) {
+        setTestSuccessNotice(data.message || `Live test email delivered to ${testEmailRecipient}.`);
+        handleUpdateActiveMailbox({
+          lastTestedAt: 'Just now',
+          status: 'ACTIVE'
+        });
+        notifySuccess(
+          'Test Email Delivered',
+          `Sent live test email to ${testEmailRecipient}.`
+        );
       } else {
-        // Fallback local acknowledgment
-        setTestSuccessNotice(`Simulated Handshake OK: 250 2.0.0 Delivered to ${testEmailRecipient} via ${activeMailbox.transportType}`);
+        const message = data?.error || `Server returned HTTP ${response.status}. Configure RESEND_API_KEY and RESEND_FROM_EMAIL to send live test emails.`;
+        setTestSuccessNotice(`Delivery blocked: ${message}`);
+        notifyError('Test Email Failed', message);
       }
-    } catch {
-      setTestSuccessNotice(`Handshake simulated successfully: SPF/DKIM aligned for ${activeMailbox.assignedEmail} via ${activeMailbox.transportType}.`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to reach test-send endpoint.';
+      setTestSuccessNotice(`Delivery failed: ${message}`);
+      notifyError('Test Email Failed', message);
     }
 
-    handleUpdateActiveMailbox({
-      lastTestedAt: 'Just now',
-      status: 'ACTIVE'
-    });
-
     setIsSendingTest(false);
-    notifySuccess(
-      'Test Email Handshake Complete',
-      `Sent branded proof from ${activeMailbox.assignedEmail} to ${testEmailRecipient}.`
-    );
   };
 
   // Sample HTML preview

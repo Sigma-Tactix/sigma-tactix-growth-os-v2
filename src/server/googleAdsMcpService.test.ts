@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getGoogleAdsMcpStatus, listGoogleAdsMcpCustomers } from './googleAdsMcpService.js';
+import path from 'node:path';
+import { getGoogleAdsMcpStatus, getKnownGoogleAdsMcpBinaryPaths, listGoogleAdsMcpCustomers } from './googleAdsMcpService.js';
 
 const fakeMcpScript = `
 const readline = require('node:readline');
@@ -58,5 +59,11 @@ describe('Google Ads MCP runtime', () => {
 
     expect(result.customers).toEqual(['1234567890']);
     expect(result.verified).toBe(true);
+  });
+
+  it('resolves local binary candidates using the active user home directory', () => {
+    const paths = getKnownGoogleAdsMcpBinaryPaths('/Users/nazim');
+    expect(paths[0]).toBe(path.join('/Users/nazim', '.local', 'bin', 'google-ads-mcp'));
+    expect(paths).toContain('/opt/homebrew/bin/google-ads-mcp');
   });
 });

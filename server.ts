@@ -103,6 +103,7 @@ import {
 } from "./src/server/agentReachService.js";
 import { createAgentReachRouter } from "./src/server/routes/agentReachRoutes.js";
 import { createGoogleAdsMcpRouter } from "./src/server/routes/googleAdsMcpRoutes.js";
+import { createOutreachRouter } from "./src/server/routes/outreachRoutes.js";
 import { createMcpRouter } from "./src/server/routes/mcpRoutes.js";
 import { googleAdsWorkspaceBinding, isMcpPilotOwner, readGoogleAdsViaMcp } from "./src/server/mcp/googleAdsGateway.js";
 import { getGoogleAdsMcpStatus, listGoogleAdsMcpCustomers } from "./src/server/googleAdsMcpService.js";
@@ -1637,65 +1638,23 @@ let inMemoryBrandEmailTheme = {
   supportEmail: 'advisory@sigmatactix.com'
 };
 
-app.get(["/api/admin/agent-mailboxes", "/api/workspace/agent-mailboxes"], async (req: Request, res: Response) => {
-  res.json({
-    success: true,
-    mailboxes: inMemoryAgentMailboxes,
-    theme: inMemoryBrandEmailTheme
-  });
-});
-
-app.post(["/api/admin/agent-mailboxes/save", "/api/workspace/agent-mailboxes/save"], async (req: Request, res: Response) => {
-  const { mailboxes, theme } = req.body;
-  if (mailboxes && Array.isArray(mailboxes)) {
-    inMemoryAgentMailboxes = mailboxes;
-  }
-  if (theme) {
-    inMemoryBrandEmailTheme = { ...inMemoryBrandEmailTheme, ...theme };
-  }
-  res.json({ success: true, message: "Agent mailbox configurations updated successfully." });
-});
-
-app.post(["/api/admin/agent-mailboxes/test-send", "/api/workspace/agent-mailboxes/test-send"], async (req: Request, res: Response) => {
-  const { recipient, assignedEmail, senderDisplayName, transportType } = req.body;
-  if (!recipient || !recipient.includes('@')) {
-    res.status(400).json({ error: "Valid recipient email is required." });
-    return;
-  }
-
-  // Simulated handshake verification (SPF/DKIM handshake log)
-  console.log(`[MAILBOX] Test handshake dispatched from ${assignedEmail} (${senderDisplayName}) to ${recipient} via ${transportType}`);
-  res.json({
-    success: true,
-    message: `SMTP 250 OK: Handshake verified for ${assignedEmail}. Deliverability test passed.`
-  });
-});
-
-app.post(["/api/outreach/send-email", "/api/workspace/outreach/send-email"], async (req: Request, res: Response) => {
-  const { leadId, leadEmail, leadName, leadCompany, agentId, assignedEmail, senderDisplayName, subject, documentTitle } = req.body;
-
-  if (!leadEmail || !leadEmail.includes('@')) {
-    res.status(400).json({ error: "Recipient email is required." });
-    return;
-  }
-
-  // Find lead if exists in memory and record outbound touchpoint
-  const lead = inMemorySovereignLeads.find(l => l.id === leadId);
-  if (lead) {
-    lead.notes = `${lead.notes || ''}\n[DISPATCH]: Sent "${documentTitle || subject}" via ${assignedEmail} (${senderDisplayName}).`.trim();
-    if (lead.stage === 'ENRICHED' || lead.stage === 'NEW_INBOUND') {
-      lead.stage = 'OUTREACH_QUEUED';
-    }
-  }
-
-  console.log(`[OUTREACH] Deal package dispatched: "${subject}" to ${leadEmail} from ${assignedEmail} (${senderDisplayName})`);
-
-  res.json({
-    success: true,
-    message: `Deal package successfully dispatched to ${leadEmail} via ${assignedEmail}.`,
-    lead
-  });
-});
+app.use(
+  "/api",
+  createOutreachRouter({
+    requireAuth,
+    sendLimiter: expensiveLimiter,
+    sendEmail,
+    getMailboxes: () => inMemoryAgentMailboxes,
+    setMailboxes: (mailboxes) => {
+      inMemoryAgentMailboxes = mailboxes as typeof inMemoryAgentMailboxes;
+    },
+    getBrandTheme: () => inMemoryBrandEmailTheme,
+    setBrandTheme: (theme) => {
+      inMemoryBrandEmailTheme = theme as typeof inMemoryBrandEmailTheme;
+    },
+    findLeadById: (leadId) => inMemorySovereignLeads.find(l => l.id === leadId),
+  }),
+);
 
 app.use("/api", apiLimiter);
 app.use("/api/workspace", requireAuth);
