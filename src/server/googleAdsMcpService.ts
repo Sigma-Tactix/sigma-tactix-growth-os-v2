@@ -1,5 +1,6 @@
 import { withMcpConnection } from './mcp/mcpClient.js';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const REQUIRED_TOOLS = [
@@ -8,11 +9,13 @@ const REQUIRED_TOOLS = [
   'search_search',
 ] as const;
 
-const KNOWN_BINARY_PATHS = [
-  '/Users/mac/.local/bin/google-ads-mcp',
-  '/opt/homebrew/bin/google-ads-mcp',
-  '/usr/local/bin/google-ads-mcp',
-];
+export function getKnownGoogleAdsMcpBinaryPaths(homeDir = os.homedir()): string[] {
+  return [
+    path.join(homeDir, '.local', 'bin', 'google-ads-mcp'),
+    '/opt/homebrew/bin/google-ads-mcp',
+    '/usr/local/bin/google-ads-mcp',
+  ];
+}
 
 export interface GoogleAdsMcpRuntimeOptions {
   command?: string;
@@ -41,8 +44,8 @@ interface McpProbeResult {
   toolResult?: unknown;
 }
 
-export function resolveGoogleAdsMcpBinary(): string {
-  return KNOWN_BINARY_PATHS.find(candidate => fs.existsSync(candidate)) || 'google-ads-mcp';
+export function resolveGoogleAdsMcpBinary(homeDir = os.homedir()): string {
+  return getKnownGoogleAdsMcpBinaryPaths(homeDir).find(candidate => fs.existsSync(candidate)) || 'google-ads-mcp';
 }
 
 function getMissingConfiguration(env: NodeJS.ProcessEnv): string[] {
