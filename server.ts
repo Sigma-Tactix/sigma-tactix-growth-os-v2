@@ -147,6 +147,10 @@ import {
   generateReportArtifactBundle,
 } from "./src/lib/reportArtifactPipeline.js";
 import {
+  loadReportArtifactForWorkspace,
+  persistReportArtifact,
+} from "./src/lib/reportArtifactStorage.js";
+import {
   globalLearningRegistry,
   DEVELOPMENT_LESSON_REGISTRY,
 } from "./src/lib/learningRegistry.js";
@@ -7546,7 +7550,11 @@ app.post("/api/workspace/reports/snapshot/render", requireModule("reporting"), a
 
     if (format === "bundle") {
       const bundle = await generateReportArtifactBundle(validated, brand);
-      reportArtifactRepository.storeBundle(bundle);
+      await Promise.all([
+        persistReportArtifact({ repository: reportArtifactRepository, artifact: bundle.pdf, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb }),
+        persistReportArtifact({ repository: reportArtifactRepository, artifact: bundle.pptx, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb }),
+        persistReportArtifact({ repository: reportArtifactRepository, artifact: bundle.xlsx, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb }),
+      ]);
       res.json({
         success: true,
         bundleHash: bundle.bundleHash,
@@ -7577,7 +7585,7 @@ app.post("/api/workspace/reports/snapshot/render", requireModule("reporting"), a
 
     if (format === "pptx") {
       const pptxResult = await renderSnapshotToPPTX(validated, brand);
-      reportArtifactRepository.storeArtifact(pptxResult, wsId, validated.id);
+      await persistReportArtifact({ repository: reportArtifactRepository, artifact: pptxResult, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb });
       res.json({
         success: true,
         format: "pptx",
@@ -7592,7 +7600,7 @@ app.post("/api/workspace/reports/snapshot/render", requireModule("reporting"), a
 
     if (format === "xlsx") {
       const xlsxResult = await renderSnapshotToXLSX(validated);
-      reportArtifactRepository.storeArtifact(xlsxResult, wsId, validated.id);
+      await persistReportArtifact({ repository: reportArtifactRepository, artifact: xlsxResult, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb });
       res.json({
         success: true,
         format: "xlsx",
@@ -7607,7 +7615,7 @@ app.post("/api/workspace/reports/snapshot/render", requireModule("reporting"), a
 
     // Default to PDF
     const result = await renderSnapshotToPDF(validated, brand);
-    reportArtifactRepository.storeArtifact(result, wsId, validated.id);
+    await persistReportArtifact({ repository: reportArtifactRepository, artifact: result, workspaceId: wsId, snapshotId: validated.id, sb: res.locals.sb });
 
     res.json({
       success: true,
@@ -7625,7 +7633,12 @@ app.post("/api/workspace/reports/snapshot/render", requireModule("reporting"), a
 
 app.get("/api/workspace/reports/artifact/:hash/download", async (req: Request, res: Response) => {
   const requestingWorkspaceId = res.locals.wsId || (req.query.workspaceId as string) || "";
-  const lookup = reportArtifactRepository.getArtifactForWorkspace(req.params.hash, requestingWorkspaceId);
+  const lookup = await loadReportArtifactForWorkspace({
+    repository: reportArtifactRepository,
+    artifactHash: req.params.hash,
+    workspaceId: requestingWorkspaceId,
+    sb: res.locals.sb,
+  });
   if (lookup.status === "not_found") {
     res.status(404).json({ error: lookup.error });
     return;
